@@ -22,6 +22,12 @@ services:
       - PORT=8080
       # C++ database engine ka path inside container
       - DATABASE_ENGINE_PATH=./core/4mulaQuery
+      # LLM gateway on the Docker Desktop host and optional service tokens
+      - NLP_SERVER_URL=${NLP_SERVER_URL:-http://host.docker.internal:5001}
+      - NLP_SERVER_API_TOKEN=${NLP_SERVER_API_TOKEN:-}
+      - FOURMULAQUERY_AGENT_API_TOKEN=${FOURMULAQUERY_AGENT_API_TOKEN:-}
+      - OLLAMA_URL=${OLLAMA_URL:-http://host.docker.internal:11434/api/chat}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3}
 
     # Persistent storage for DB file
     volumes:

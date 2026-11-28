@@ -110,6 +110,7 @@ _C++ Storage Core • Java Spring Boot API • Docker Deployed_
 | Storage Engine   | C++ 17                                            | Binary file I/O, CRUD operations           |
 | API Layer        | Java 25 + Spring Boot 3.5                         | REST endpoints, process bridge             |
 | Build Tool       | Maven                                             | Java dependency management                 |
+| NLP Integration  | 4mulaMind-LLM + local Ollama                      | Self-hosted intent translation and data chat |
 | Frontend         | HTML + CSS + JavaScript                           | Database UI                                |
 | Containerization | Docker + Docker Compose                           | Deployment                                 |
 | Hosting          | Render.com                                        | Live cloud deployment                      |
@@ -135,6 +136,13 @@ Base URL: `https://fourmulaquery.onrender.com`
 | POST   | `/api/import/flexible` | Any CSV → MongoDB    |
 | GET    | `/api/datasets`        | List datasets        |
 | GET    | `/api/dataset/{name}`  | Get dataset records  |
+| GET    | `/api/agent/all`      | Authenticated read-only agent access |
+| GET    | `/api/agent/search?id=42` | Authenticated read-only agent search |
+
+The `/api/agent` endpoints require `Authorization: Bearer <token>` with a token of at least
+32 characters. Configure `FOURMULAQUERY_AGENT_API_TOKEN` in the server environment and use the same
+secret as `FOURMULAQUERY_API_TOKEN` in Browser4mula. The Browser4mula integration can only read
+records; its natural-language database intents are translated by 4mulaMind-LLM.
 
 ### Example Response
 
@@ -168,6 +176,16 @@ Total: 291 bytes per row
 - Git
 
 ### Run Locally
+
+For the Browser4mula/4mulaMind integration, configure these environment variables before starting
+the container. Keep all tokens in a local environment file or deployment secret manager; do not
+commit them:
+
+```text
+NLP_SERVER_URL=http://host.docker.internal:5001
+NLP_SERVER_API_TOKEN=<same strong token configured on 4mulaMind-LLM>
+FOURMULAQUERY_AGENT_API_TOKEN=<random token with at least 32 characters>
+```
 
 ```bash
 # 1. Clone the repository

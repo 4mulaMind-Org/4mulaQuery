@@ -19,26 +19,19 @@ import java.util.regex.Pattern;
  *
  * Schema: id (uint32), username (char[32]), email (char[255])
  *
- * Uses Google Gemini API for natural-language processing.
+ * Uses the self-hosted 4mulaMind-LLM service for natural-language processing.
  */
 @Service
 public class NLPQueryService {
 
-    // Gemini API key loaded from application.properties.
+    // 4mulaMind-LLM endpoint and optional service-to-service bearer token.
     @Value("${nlp.server.url:http://localhost:5001}")
     private String nlpServerUrl;
 
-    @Value("${gemini.api.key:}")
-    private String apiKey;
+    @Value("${nlp.server.api-token:}")
+    private String nlpServerApiToken;
 
-    // Gemini model used for natural-language query translation.
-    private static final String MODEL = "gemini-3.5-flash-lite";
-
-    // Gemini API endpoint used to generate the response.
-    private static final String GEMINI_API_URL_TEMPLATE =
-            "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
-
-    // HTTP client used to communicate with the Gemini API.
+    // HTTP client used to communicate with 4mulaMind-LLM.
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -47,8 +40,8 @@ public class NLPQueryService {
     private final ObjectMapper mapper = new ObjectMapper();
 
     /*
-     * Defines the database schema and the commands Gemini
-     * is allowed to generate.
+     * Defines the database schema and the commands the custom
+     * 4mulaMind model is allowed to generate.
      */
     private static final String SYSTEM_PROMPT = """
         You translate natural language into a JSON command for a fixed-schema database engine.
@@ -90,7 +83,7 @@ public class NLPQueryService {
         """;
 
     /**
-     * Stores the structured response returned by Gemini
+     * Stores the structured response returned by 4mulaMind-LLM
      * and the final command sent to the C++ engine.
      */
     public static class NLPResult {
@@ -103,13 +96,9 @@ public class NLPQueryService {
     }
 
     /**
-     * Sends the user's natural-language query to Gemini,
+     * Sends the user's natural-language query to 4mulaMind-LLM,
      * parses the response, validates it, and builds the
      * corresponding C++ engine command.
-     */
-    /**
-     * Calls the 4mulaMind-LLM Flask server to translate the user's
-     * natural-language query into the fixed-schema database command.
      */
     public NLPResult translate(String userQuery) throws Exception {
         java.util.Map<String, String> payload = new java.util.HashMap<>();
@@ -117,14 +106,20 @@ public class NLPQueryService {
         String requestBody = mapper.writeValueAsString(payload);
         String url = nlpServerUrl + "/translate";
 
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .header("Content-Type", "application/json")
                 .timeout(Duration.ofSeconds(30))
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody));
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (nlpServerApiToken != null && !nlpServerApiToken.isBlank()) {
+            requestBuilder.header("Authorization", "Bearer " + nlpServerApiToken);
+        }
+
+        HttpResponse<String> response = httpClient.send(
+                requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
 
         if (response.statusCode() != 200) {
             throw new RuntimeException("4mulaMind NLP server error: " + response.statusCode() + " " + response.body());
@@ -144,7 +139,7 @@ public class NLPQueryService {
     }
 
     /**
-     * Validates Gemini's output and converts it into the
+     * Validates 4mulaMind-LLM's output and converts it into the
      * command format expected by the C++ engine.
      */
     private void validateAndBuildEngineCommand(NLPResult r) {
@@ -260,7 +255,7 @@ public class NLPQueryService {
     }
 
     /**
-     * Removes optional Markdown code fences from Gemini's response.
+     * Removes optional Markdown code fences from a model response.
      */
     private String stripCodeFences(String text) {
         Matcher m = Pattern

@@ -19,18 +19,20 @@ import java.util.regex.Pattern;
  * flexible (dynamic-schema) dataset.
  *
  * Two-step design so the LLM never invents numbers:
- *   1. INTERPRET  — Gemini turns the question + short conversation
- *                    history into a structured command (FILTER / AGGREGATE / ALL).
+ *   1. INTERPRET  — the local Ollama model turns the question + short
+ *                    conversation history into a structured command.
  *   2. COMPUTE     — Java executes that command against the real records.
- *   3. PHRASE      — Gemini is given ONLY the verified computed value and
- *                    asked to phrase one sentence around it — it is
- *                    explicitly told not to add any numbers of its own.
+ *   3. PHRASE      — Ollama receives only the verified computed value and
+ *                    phrases one sentence without adding numbers.
  */
 @Service
 public class ChatDataService {
 
-    private static final String OLLAMA_URL = "http://localhost:11434/api/chat";
-    private static final String OLLAMA_MODEL = "llama3";
+    @Value("${ollama.url:http://localhost:11434/api/chat}")
+    private String ollamaUrl;
+
+    @Value("${ollama.model:llama3}")
+    private String ollamaModel;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -116,25 +118,6 @@ public class ChatDataService {
 
         String systemPrompt = buildInterpretPrompt(schema);
 
-        // Build conversation contents: prior turns + new user message
-        List<Object> contents = new ArrayList<>();
-        if (history != null) {
-            for (ChatTurn t : history) {
-                String role = "assistant".equals(t.role) ? "model" : "user";
-                contents.add(turnObject(role, t.text));
-            }
-        }
-        contents.add(turnObject("user", userMessage));
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        Map<String, Object> sysInstr = new LinkedHashMap<>();
-        sysInstr.put("parts", List.of(Map.of("text", systemPrompt)));
-        body.put("systemInstruction", sysInstr);
-        body.put("contents", contents);
-        body.put("generationConfig", Map.of("responseMimeType", "application/json"));
-
-        String finalRequestBody = mapper.writeValueAsString(body);
-
         String rawText = callOllamaChat(systemPrompt, history, userMessage, true);
         String cleanJson = stripCodeFences(rawText);
         JsonNode parsed = mapper.readTree(cleanJson);
@@ -164,13 +147,6 @@ public class ChatDataService {
 
         validate(result, schema);
         return result;
-    }
-
-    private Map<String, Object> turnObject(String role, String text) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("role", role);
-        m.put("parts", List.of(Map.of("text", text)));
-        return m;
     }
 
     // =========================================================================
@@ -246,7 +222,7 @@ public class ChatDataService {
     }
 
     // =========================================================================
-    // STEP 3: PHRASE (Gemini phrases the answer, using ONLY the verified value)
+    // STEP 3: PHRASE (Ollama uses only the verified value)
     // =========================================================================
 
     private String phrase(String question, InterpretResult interpreted, Double computed, int matchedCount) throws Exception {
@@ -282,12 +258,6 @@ public class ChatDataService {
             like "the verified computed result" — just answer naturally.
             """.formatted(factsBlock);
 
-        Map<String, Object> body = new LinkedHashMap<>();
-        Map<String, Object> sysInstr = new LinkedHashMap<>();
-        sysInstr.put("parts", List.of(Map.of("text", systemPrompt)));
-        body.put("systemInstruction", sysInstr);
-        body.put("contents", List.of(turnObject("user", question)));
-
         String rawText = callOllamaChat(systemPrompt, null, question, false);
         return rawText.trim();
     }
@@ -298,7 +268,7 @@ public class ChatDataService {
     }
 
     // =========================================================================
-    // GEMINI CALL HELPER
+    // LOCAL OLLAMA CALL
     // =========================================================================
 
     private String callOllamaChat(String systemPrompt, List<ChatTurn> history, String userMessage, boolean jsonMode) throws Exception {
@@ -312,7 +282,7 @@ public class ChatDataService {
         messages.add(Map.of("role", "user", "content", userMessage));
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", OLLAMA_MODEL);
+        body.put("model", ollamaModel);
         body.put("messages", messages);
         body.put("stream", false);
         if (jsonMode) {
@@ -322,7 +292,7 @@ public class ChatDataService {
         String requestBody = mapper.writeValueAsString(body);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(OLLAMA_URL))
+                .uri(URI.create(ollamaUrl))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
