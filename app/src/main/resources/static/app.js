@@ -1860,12 +1860,12 @@ async function importScreenshot() {
   const file = document.getElementById("screenshotFile").files[0];
 
   if (!file) {
-    document.getElementById("screenshotStatus").textContent =
-      "Please select an image first!";
+    document.getElementById("screenshotStatus").textContent = "Please select an image first!";
     return;
   }
 
-  document.getElementById("screenshotStatus").textContent = "Analyzing image with Gemini Vision...";
+  // Status update for Local AI
+  document.getElementById("screenshotStatus").textContent = "Analyzing image with Local AI (llama3.2-vision)...";
   document.getElementById("screenshotDescription").innerHTML = "";
   document.getElementById("screenshotPreview").innerHTML = "";
 
@@ -1873,7 +1873,6 @@ async function importScreenshot() {
   formData.append("file", file);
 
   try {
-
     const res = await fetch("/api/import/screenshot", {
       method: "POST",
       body: formData
@@ -1927,14 +1926,74 @@ async function importScreenshot() {
 
     html += `</table>`;
 
+    // Data ko safely pass karne ke liye stringify karo
+    const dataString = JSON.stringify(data.preview).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+
+    // Add Download Buttons using CSS classes
+    html += `
+      <div class="download-btns">
+        <button class="btn-dl btn-dl-json" onclick="downloadData(JSON.parse(this.getAttribute('data-json')), '${data.dataset}', 'json')" data-json="${dataString}">
+          ⬇ JSON
+        </button>
+        <button class="btn-dl btn-dl-csv" onclick="downloadData(JSON.parse(this.getAttribute('data-json')), '${data.dataset}', 'csv')" data-json="${dataString}">
+          ⬇ CSV
+        </button>
+        <button class="btn-dl btn-dl-excel" onclick="downloadData(JSON.parse(this.getAttribute('data-json')), '${data.dataset}', 'excel')" data-json="${dataString}">
+          ⬇ Excel
+        </button>
+      </div>
+    `;
+
+    // Render everything to the UI (ONLY ONCE)
     document.getElementById("screenshotPreview").innerHTML = html;
 
-    // Refresh the Dataset Viewer dropdown so the new dataset shows up immediately
+    // Auto-select dataset for chat
     if (typeof loadDatasets === "function") {
-      loadDatasets();
+      await loadDatasets(); // Dropdown refresh karo
+      document.getElementById("datasetSelect").value = data.dataset; // Naya dataset select karo
+      loadDataset(data.dataset); // Table load karo
+      document.getElementById("datasetSelect").scrollIntoView({ behavior: 'smooth' }); // Screen ko chat section par le jao
     }
 
   } catch (e) {
     document.getElementById("screenshotStatus").textContent = `❌ Error: ${e.message}`;
   }
+}
+// ==========================================
+// UNIVERSAL DOWNLOAD FUNCTION (JSON, CSV, EXCEL)
+// ==========================================
+function downloadData(data, datasetName, format) {
+    if (!data || data.length === 0) {
+        alert("No data available to download!");
+        return;
+    }
+
+    if (format === 'json') {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${datasetName}.json`;
+        a.click();
+    } 
+    else if (format === 'csv') {
+        const headers = Object.keys(data[0]);
+        let csvContent = headers.join(",") + "\n";
+        data.forEach(row => {
+            let rowValues = headers.map(h => `"${(row[h] || "").replace(/"/g, '""')}"`);
+            csvContent += rowValues.join(",") + "\n";
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${datasetName}.csv`;
+        a.click();
+    } 
+    else if (format === 'excel') {
+        const worksheet = XLSX.utils.json_to_sheet(data);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Data");
+        XLSX.writeFile(workbook, `${datasetName}.xlsx`);
+    }
 }
