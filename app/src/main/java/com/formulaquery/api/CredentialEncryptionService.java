@@ -20,12 +20,26 @@ import java.util.Base64;
 @Service
 public class CredentialEncryptionService {
 
-    @Value("${db.connection.encryption.key}")
-    private String rawKey;
+    private static final String KEY_REQUIRED_MESSAGE =
+            "DB_CONN_ENCRYPTION_KEY must be configured to use external database connections.";
+
+    private final String rawKey;
 
     private static final String ALGORITHM = "AES";
 
+    public CredentialEncryptionService(@Value("${db.connection.encryption.key:}") String rawKey) {
+        this.rawKey = rawKey;
+    }
+
+    public boolean isConfigured() {
+        return rawKey != null && !rawKey.isBlank();
+    }
+
     private SecretKeySpec keySpec() throws Exception {
+        if (!isConfigured()) {
+            throw new IllegalStateException(KEY_REQUIRED_MESSAGE);
+        }
+
         // Derive a fixed 256-bit key from whatever string secret is provided,
         // so the raw env var doesn't need to be an exact-length AES key.
         MessageDigest sha = MessageDigest.getInstance("SHA-256");

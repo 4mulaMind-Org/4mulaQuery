@@ -1,6 +1,7 @@
 package com.formulaquery.api;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -71,6 +72,9 @@ public class ExternalDbController {
     */
     @PostMapping
     public ResponseEntity<Map<String, Object>> addConnection(@RequestBody Map<String, Object> body) {
+        if (!encryptionService.isConfigured()) {
+            return encryptionUnavailable();
+        }
 
         Map<String, Object> res = new HashMap<>();
 
@@ -180,6 +184,9 @@ public class ExternalDbController {
     */
     @GetMapping("/{id}/tables")
     public ResponseEntity<Map<String, Object>> listTables(@PathVariable String id) {
+        if (!encryptionService.isConfigured()) {
+            return encryptionUnavailable();
+        }
 
         Map<String, Object> res = new HashMap<>();
 
@@ -231,6 +238,9 @@ public class ExternalDbController {
     public ResponseEntity<Map<String, Object>> runQuery(
             @PathVariable String id,
             @RequestBody Map<String, String> body) {
+        if (!encryptionService.isConfigured()) {
+            return encryptionUnavailable();
+        }
 
         Map<String, Object> res = new HashMap<>();
 
@@ -270,5 +280,13 @@ public class ExternalDbController {
             res.put("message", "Query failed: " + e.getMessage());
             return ResponseEntity.status(500).body(res);
         }
+    }
+
+    private ResponseEntity<Map<String, Object>> encryptionUnavailable() {
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", false);
+        response.put("message",
+                "External database connections are disabled until DB_CONN_ENCRYPTION_KEY is configured.");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 }

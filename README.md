@@ -187,6 +187,11 @@ NLP_SERVER_API_TOKEN=<same strong token configured on 4mulaMind-LLM>
 FOURMULAQUERY_AGENT_API_TOKEN=<random token with at least 32 characters>
 ```
 
+External database credentials are encrypted with `DB_CONN_ENCRYPTION_KEY`. The app can start
+without it, but external connection creation and query endpoints return `503` until it is set.
+Configure a strong random secret in the deployment environment, keep it stable across deploys,
+and never commit it; changing it makes previously encrypted connection passwords unreadable.
+
 Because requests originate inside Docker, the LLM gateway must listen on the host interface with
 API authentication enabled; restrict that port to the local machine/container network and do not
 expose it directly to the public internet.
